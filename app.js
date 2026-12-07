@@ -533,10 +533,13 @@ function ensurePdfJs(){
   return pdfjsReady;
 }
 
-/* A light, readable "PRAJIT" repeating diagonal watermark, tiled so it covers the page corner
+/* A light, readable "PrajitResearch" repeating diagonal watermark, tiled so it covers the page corner
    to corner. Text only — no email, no date, nothing else. Drawn twice per instance — once white, once
    black, both very faint and offset by a pixel — so it stays legible whether the page content underneath
-   is light or dark, without competing with the actual content for attention. */
+   is light or dark, without competing with the actual content for attention. The tile grid is indexed
+   from (0,0), not offset from an edge, so one instance always lands exactly on the page's dead center
+   regardless of the page's size — that centered one is deliberate, a steady anchor point for this and
+   every other reader's copy, not an edge-tiling accident. */
 function drawWatermark(ctx, width, height, brandText){
   ctx.save();
   const fontSize = Math.max(32, Math.round(width * 0.06));
@@ -548,8 +551,13 @@ function drawWatermark(ctx, width, height, brandText){
   ctx.textBaseline = "middle";
   const stepX = textWidth + fontSize * 3, stepY = fontSize * 4.2;
   const span = Math.sqrt(width * width + height * height); // covers every corner once rotated
-  for (let y = -span; y < span; y += stepY){
-    for (let x = -span; x < span; x += stepX){
+  const reach = Math.ceil(span / Math.min(stepX, stepY)) + 1;
+  for (let j = -reach; j <= reach; j++){
+    const y = j * stepY;
+    if (y < -span || y > span) continue;
+    for (let i = -reach; i <= reach; i++){
+      const x = i * stepX;
+      if (x < -span || x > span) continue;
       ctx.globalAlpha = 0.055; ctx.fillStyle = "#000000"; ctx.fillText(brandText, x + 1, y + 1);
       ctx.globalAlpha = 0.055; ctx.fillStyle = "#FFFFFF"; ctx.fillText(brandText, x - 1, y - 1);
     }
@@ -1456,7 +1464,7 @@ function wire(r){
     (async () => {
       let url = null;
       try { url = await store.fileUrl(pv.dataset.path); } catch (e) { console.error(e); }
-      renderProtectedPdf(pv, url, "PRAJIT");
+      renderProtectedPdf(pv, url, "PrajitResearch");
     })();
   }
 
