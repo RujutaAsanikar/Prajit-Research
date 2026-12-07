@@ -677,7 +677,6 @@ class DemoStore {
     const cutoff = Date.now() - 7 * 864e5;
     return this.notes.map(n => { const v = this.views.filter(x => x.note_id === n.id); return { id: n.id, slug: n.slug, title: n.title, status: n.status, views_total: v.length, views_7d: v.filter(x => new Date(x.viewed_at).getTime() > cutoff).length, signed_in_viewers: new Set(v.filter(x => x.viewer_id).map(x => x.viewer_id)).size }; });
   }
-  async createRequest(r){ this.requests.unshift({ id: uid(), status: "new", created_at: new Date().toISOString(), ...r }); }
   async listRequests(){ return this.requests.slice(); }
   async updateRequest(id, status){ const r = this.requests.find(x => x.id === id); if (!r) return; r.status = status; if (status === "approved"){ const m = this.members.find(m => m.email.toLowerCase() === r.email.toLowerCase()); if (m && RANK[r.plan] > RANK[m.tier]) m.tier = r.plan; } }
   async listMembers(){ return this.members.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)); }
@@ -769,7 +768,6 @@ class LiveStore {
   async deleteNote(id){ const { error } = await this.sb.from("notes").delete().eq("id", id); if (error) throw error; }
   async recordView(slug){ try { await this.sb.rpc("record_view", { p_slug: slug }); } catch (_) {} }
   async stats(){ const { data, error } = await this.sb.from("note_stats").select("*"); if (error) throw error; return data || []; }
-  async createRequest(r){ const { error } = await this.sb.from("access_requests").insert(r); if (error) throw error; }
   async listRequests(){ const { data, error } = await this.sb.from("access_requests").select("*").order("created_at", { ascending: false }); if (error) throw error; return data || []; }
   async updateRequest(id, status){ const { error } = await this.sb.rpc("review_request", { p_id: id, p_status: status }); if (error) throw error; }
   async listMembers(){ const { data, error } = await this.sb.from("profiles").select("*").order("created_at", { ascending: false }); if (error) throw error; return data || []; }
@@ -897,7 +895,7 @@ function ledgerRows(notes){
     <a class="row" href="#/note/${esc(n.slug)}">
       <div class="date">${fmtDate(n.published_at)}</div>
       <div><div class="row-title">${esc(n.title)}</div><p class="sum">${esc(n.summary)}</p></div>
-      <div class="kind">${esc(n.type)}<small>${esc(n.sector)} · ${esc(n.read_time)}</small></div>
+      <div class="kind">${esc(n.type)}<small>${esc(n.sector)}</small></div>
       <div>${accessPill(n.access, n.status)}</div>
       <div class="arrow">→</div>
     </a>`).join("");
@@ -1001,7 +999,6 @@ async function noteView(slug){
       <div><dt>Published</dt><dd>${fmtDate(n.published_at)}</dd></div>
       <div><dt>Sector</dt><dd>${esc(n.sector)}</dd></div>
       <div><dt>Type</dt><dd>${esc(n.type)}</dd></div>
-      <div><dt>Read time</dt><dd>${esc(n.read_time)}</dd></div>
       <div><dt>Version</dt><dd>v${esc(n.version || 1)}</dd></div>
       <div><dt>Access</dt><dd>${accessPill(n.access, n.status)}</dd></div>
       <div><dt>Kill condition</dt><dd>${n.kill_triggered_at ? `Triggered on ${fmtDate(n.kill_triggered_at)}` : "Not triggered"}</dd></div>
@@ -1018,25 +1015,6 @@ async function noteView(slug){
   </section>`;
 }
 
-function accessView(q){
-  // Subscriber requests are paused for now (greyed out on the Plans section too) -- member is the only
-  // self-serve path while that's true, so this form only ever submits a member request.
-  return `
-  ${pageHead("Request access", "Tell us who you are and what you read", "Member accounts are free — you can also create one instantly on the sign-in page.")}
-  <section class="split">
-    <div class="section-rail"><p class="note-box">We do not sell or share reader information. Your request goes only to the research desk.</p></div>
-    <form class="form" id="accessForm" novalidate>
-      <div class="two">
-        <div class="field"><label for="f-name">Name</label><input id="f-name" name="name" type="text" autocomplete="name" placeholder="Full name" required value="${esc(auth?.profile.full_name || "")}"></div>
-        <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" autocomplete="email" placeholder="you@firm.com" required value="${esc(auth?.user.email || "")}"></div>
-      </div>
-      <div class="field"><label for="f-firm">Firm (optional)</label><input id="f-firm" name="firm" type="text" autocomplete="organization" placeholder="Fund, family office, or independent" value="${esc(auth?.profile.firm || "")}"></div>
-      <div class="field"><label for="f-note">What are you looking for? (optional)</label><textarea id="f-note" name="note" placeholder="Sectors you follow, how you use independent research, anything else useful"></textarea></div>
-      <div class="cta-row"><button class="btn" type="submit" id="accessSubmit">Send request</button></div>
-      <div id="formMsg" hidden></div>
-    </form>
-  </section>`;
-}
 
 async function signupView(){
   if (auth) return await accountView();
@@ -1243,7 +1221,7 @@ async function adminEdit(slug){
       <div class="three">
         <div class="field"><label for="e-sector">Sector</label><input id="e-sector" name="sector" type="text" value="${esc(n.sector)}" placeholder="Financials"></div>
         <div class="field"><label for="e-type">Type</label><select id="e-type" name="type">${types.map(t => `<option ${t === n.type ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-        <div class="field"><label for="e-access">Who can read the full note</label><select id="e-access" name="access">${["free", "member", "subscriber"].map(a => `<option value="${a}" ${a === n.access ? "selected" : ""}>${ACCESS_LABEL[a]}</option>`).join("")}</select></div>
+        <div class="field"><label for="e-access">Who can read the full note</label><select id="e-access" name="access">${["free", "member"].map(a => `<option value="${a}" ${a === n.access ? "selected" : ""}>${ACCESS_LABEL[a]}</option>`).join("")}</select></div>
       </div>
       <div class="field"><label for="e-body">Body</label><textarea id="e-body" name="body" class="body" placeholder="Paragraphs separated by a blank line. Start a line with ## for a heading, - for a bullet.">${esc(body)}</textarea><span class="hint">Only readers with the access level above ever receive this text — it is never sent to guests.</span>
         <details class="body-help"><summary>Rich content blocks (stat tiles, cards, charts…)</summary><div class="prose small"><p>Wrap a section between a <code>::type</code> line and a line with just <code>::</code>. Rows inside <code>::stats</code>/<code>::cards</code>/<code>::table</code>/<code>::flow</code> are pipe-separated (<code>label | value | detail</code>).</p><ul>
@@ -1379,7 +1357,7 @@ async function render(){
     switch (r.view){
       case "research": html = await researchView(); break;
       case "note": html = await noteView(r.arg); break;
-      case "access": html = accessView(r.q); break;
+      case "access": html = await signupView(); break; // retired route, graceful fallback for any old link
       case "signup": html = await signupView(); break;
       case "signin": html = await signinView(r.q); break;
       case "forgot-password": html = await forgotPasswordView(); break;
@@ -1481,20 +1459,6 @@ function wire(r){
       renderProtectedPdf(pv, url, "PRAJIT RESEARCH");
     })();
   }
-
-  // access request
-  const af = document.getElementById("accessForm");
-  if (af) af.addEventListener("submit", async e => {
-    e.preventDefault();
-    const f = new FormData(af), name = (f.get("name") || "").trim(), email = (f.get("email") || "").trim();
-    if (!name || !validEmail(email)) return showMsg(`<p class="err">Add your name and a valid email address so we can reply.</p>`);
-    const btn = document.getElementById("accessSubmit"); btn.disabled = true;
-    try {
-      await store.createRequest({ name, email, firm: (f.get("firm") || "").trim(), plan: "member", note: (f.get("note") || "").trim() });
-      af.querySelectorAll("input,textarea,select,button").forEach(el => el.disabled = true);
-      showMsg(`<div class="ok"><p class="eyebrow bare">Request received</p><p>Thank you. We reply within two business days${CFG.contactEmail ? ` from ${esc(CFG.contactEmail)}` : ""}.${store.mode === "demo" ? " (Demo mode: this request is visible in the admin Requests tab for this session only.)" : ""}</p></div>`);
-    } catch (err) { btn.disabled = false; showMsg(`<p class="err">Could not send: ${esc(err.message)}</p>`); }
-  });
 
   // sign up
   const suf = document.getElementById("signupForm");

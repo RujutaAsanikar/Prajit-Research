@@ -79,13 +79,10 @@ check("subscriber sees the protected PDF viewer for the real writeup", await pag
 await go("#/admin");
 check("subscriber cannot open admin", (await text("#app h2")).includes("Sign in with an admin account"));
 
-// 6. Access request as guest → shows in admin
+// 6. Request Access has been removed entirely -- the old route falls back to Sign Up, not a dead end
 await page.click('[data-persona=""]'); await page.waitForTimeout(300);
-await go("#/access?plan=subscriber");
-check("access form has no plan selector (subscriber requests paused, member-only for now)", await page.locator("#f-plan").count() === 0);
-await page.fill("#f-name", "Test Reader"); await page.fill("#f-email", "reader@example.org"); await page.fill("#f-note", "Financials");
-await page.click("#accessSubmit"); await page.waitForTimeout(300);
-check("request confirmation shown", (await text("#formMsg")).includes("Request received"));
+await go("#/access");
+check("old /access link falls back to the signup page", (await text("h2")).includes("Free, and takes a minute"));
 
 // 7. Sign up (email + password) → account → sign out → sign in with password → forgot-password copy
 const DEMO_PASSWORD = "demo-pass-1234";
@@ -122,7 +119,7 @@ await go("#/admin");
 check("overview tiles render", await page.locator(".tile").count() === 5);
 check("views table lists notes", (await page.locator("table.t tbody tr").count()) >= 6);
 await go("#/admin/requests");
-check("new request listed", (await text("table.t")).includes("reader@example.org"));
+check("seeded request listed", (await text("table.t")).includes("allocator@example.com"));
 const approve = page.locator('[data-req][data-status="approved"]').first();
 await approve.click(); await page.waitForTimeout(300);
 check("request approved", (await text("table.t")).includes("Approved"));
@@ -153,20 +150,12 @@ check("unpublish works", (await text('tr:has-text("Test Note From Admin") .pill'
 const del = page.locator('tr:has-text("Test Note From Admin") [data-del]'); await del.click(); await page.waitForTimeout(100); await del.click(); await page.waitForTimeout(300);
 check("delete works (9 rows left)", (await page.locator("table.t tbody tr").count()) === 9 && !(await text("table.t")).includes("Test Note From Admin"));
 
-// 10. Approving an access request surfaces it on that reader's own account page
-await page.click('[data-persona=""]'); await page.waitForTimeout(300);
-await go("#/access");
-await page.fill("#f-name", "Approval Test"); await page.fill("#f-email", "approval-test@example.org");
-await page.click("#accessSubmit"); await page.waitForTimeout(300);
-await page.click('[data-persona="admin"]'); await page.waitForTimeout(300);
-await go("#/admin/requests");
-const approveRow = page.locator('tr:has-text("approval-test@example.org")');
-await approveRow.locator('[data-status="approved"]').click(); await page.waitForTimeout(300);
-check("approval-test request shows approved in admin", (await approveRow.allTextContents()).join(" ").includes("Approved"));
+// 10. An already-approved access request (seeded demo data -- there's no submission form anymore)
+// surfaces on that reader's own account page once they sign up with the matching email.
 await page.click('[data-persona=""]'); await page.waitForTimeout(300);
 await go("#/signup");
-await page.fill("#su-first", "Approval"); await page.fill("#su-last", "Test");
-await page.fill("#su-email", "approval-test@example.org");
+await page.fill("#su-first", "D"); await page.fill("#su-last", "Reader");
+await page.fill("#su-email", "dreader@example.com");
 await page.fill("#su-pass", DEMO_PASSWORD); await page.fill("#su-pass2", DEMO_PASSWORD);
 await page.check("#su-terms");
 await page.click("#signupSubmit"); await page.waitForTimeout(400);
