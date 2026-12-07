@@ -45,7 +45,7 @@ const SITE_DEFAULTS = {
   about: {
     lede: "Prajit Research is an independent equity research practice. We have no banking relationships, accept no issuer payment, and publish our positions.",
     bio: "Founder bio coming soon.",
-    contactLine: "Institutional readers, allocators, and press can reach us through the access form or by email."
+    contactLine: "Institutional readers, allocators, and press can reach us by email."
   },
   plans: [
     { name: "Guest", price: "Free", sub: "No account", featured: false, items: ["Selected notes in full, marked Free", "Disclaimer and methodology pages"], cta: { label: "Browse the library", href: "#/research" } },
@@ -920,7 +920,7 @@ async function homeView(){
       <p class="eyebrow" data-reveal>${esc(h.eyebrow)}</p>
       <h1 class="hero-title" data-reveal>${h.titleHtml}</h1>
       <p class="lede" data-reveal>${esc(h.lede)}</p>
-      <div class="cta-row" data-reveal><a class="btn" href="#/access">Request access</a><a class="btn link" href="#/research">Read the library →</a></div>
+      <div class="cta-row" data-reveal><a class="btn" href="#/signup">Sign up</a><a class="btn link" href="#/research">Read the library →</a></div>
     </div>
     <div class="hero-side" data-reveal><div class="est">Est. ${esc(CFG.established)}</div><blockquote class="hero-quote">${esc(h.quote)}<cite>${esc(h.quoteCite)}</cite></blockquote></div>
   </section>
@@ -947,7 +947,7 @@ async function homeView(){
   </section>
   <section class="section" id="about">
     <div class="section-rail"><p class="eyebrow">About</p><h2>Independent, by design</h2></div>
-    <div class="section-body"><p class="lede">${esc(SITE.about.lede)}</p><div class="prose"><p>${esc(SITE.about.bio)}</p><p>${esc(SITE.about.contactLine)}</p></div><div><a class="btn" href="#/access">Request access</a></div></div>
+    <div class="section-body"><p class="lede">${esc(SITE.about.lede)}</p><div class="prose"><p>${esc(SITE.about.bio)}</p><p>${esc(SITE.about.contactLine)}</p></div><div><a class="btn" href="#/signup">Sign up</a></div></div>
   </section>`;
 }
 
@@ -983,7 +983,7 @@ async function noteView(slug){
     const copy = needs === "member"
       ? (signedIn ? "Your account does not have member access yet." : "Member accounts are free. Sign in with your email and the full note opens immediately.")
       : "Subscriber access isn't open yet — it will include every initiation and update on publication day, the models, and the quarterly call. We'll announce when it's available.";
-    const cta = needs === "member" ? (!signedIn ? `<a class="btn" href="#/signup">Create a free account</a>` : `<a class="btn" href="#/access?plan=member">Request member access</a>`) : "";
+    const cta = needs === "member" && !signedIn ? `<a class="btn" href="#/signup">Create a free account</a>` : "";
     gate = `<div class="gate gate-reveal" data-reveal><p class="eyebrow">${ACCESS_LABEL[needs]} access</p><h3>${headline}</h3><p>${copy}</p>${cta || (!signedIn && needs === "subscriber") ? `<div class="cta-row">${cta}${!signedIn && needs === "subscriber" ? `<a class="btn link" href="#/signin">Already have subscriber access? Sign in →</a>` : ""}</div>` : ""}</div>`;
   }
   const hasPdf = entitled && !!n.file_path;
