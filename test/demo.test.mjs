@@ -153,7 +153,27 @@ check("unpublish works", (await text('tr:has-text("Test Note From Admin") .pill'
 const del = page.locator('tr:has-text("Test Note From Admin") [data-del]'); await del.click(); await page.waitForTimeout(100); await del.click(); await page.waitForTimeout(300);
 check("delete works (9 rows left)", (await page.locator("table.t tbody tr").count()) === 9 && !(await text("table.t")).includes("Test Note From Admin"));
 
-// 10. Mobile width, no horizontal scroll
+// 10. Approving an access request surfaces it on that reader's own account page
+await page.click('[data-persona=""]'); await page.waitForTimeout(300);
+await go("#/access");
+await page.fill("#f-name", "Approval Test"); await page.fill("#f-email", "approval-test@example.org");
+await page.click("#accessSubmit"); await page.waitForTimeout(300);
+await page.click('[data-persona="admin"]'); await page.waitForTimeout(300);
+await go("#/admin/requests");
+const approveRow = page.locator('tr:has-text("approval-test@example.org")');
+await approveRow.locator('[data-status="approved"]').click(); await page.waitForTimeout(300);
+check("approval-test request shows approved in admin", (await approveRow.allTextContents()).join(" ").includes("Approved"));
+await page.click('[data-persona=""]'); await page.waitForTimeout(300);
+await go("#/signup");
+await page.fill("#su-first", "Approval"); await page.fill("#su-last", "Test");
+await page.fill("#su-email", "approval-test@example.org");
+await page.fill("#su-pass", DEMO_PASSWORD); await page.fill("#su-pass2", DEMO_PASSWORD);
+await page.check("#su-terms");
+await page.click("#signupSubmit"); await page.waitForTimeout(400);
+check("approved requester sees the approval banner on their account page", (await text("#app")).includes("Access request approved"));
+await page.click("#signoutBtn"); await page.waitForTimeout(300);
+
+// 11. Mobile width, no horizontal scroll
 const m = await browser.newPage({ viewport: { width: 400, height: 800 } });
 for (const h of ["#/", "#/research", "#/note/kill-conditions", "#/signin", "#/admin"]) {
   await m.goto(base + h, { waitUntil: "load" }); await m.waitForTimeout(300);

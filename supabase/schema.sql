@@ -483,3 +483,13 @@ $$;
 drop trigger if exists admin_emails_sync on public.admin_emails;
 create trigger admin_emails_sync after insert or delete on public.admin_emails
   for each row execute procedure public.sync_admin_flag();
+
+-- ---------------------------------------------------------------------
+-- 15. Let a signed-in reader see the status of their own access request(s)
+--     (previously admin-only), so the account page can show "your request
+--     was approved" without needing a notification email to have arrived.
+-- ---------------------------------------------------------------------
+drop policy if exists "requests admin read" on public.access_requests;
+drop policy if exists "requests read own or admin" on public.access_requests;
+create policy "requests read own or admin" on public.access_requests for select
+  using (public.is_admin() or lower(email) = lower((select email from public.profiles where id = auth.uid())));

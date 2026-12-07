@@ -1038,8 +1038,8 @@ function accessView(q){
   </section>`;
 }
 
-function signupView(){
-  if (auth) return accountView();
+async function signupView(){
+  if (auth) return await accountView();
   return `
   ${pageHead("Create account", "Free, and takes a minute", "Member accounts are free and open every note marked Member.")}
   <section class="split">
@@ -1063,8 +1063,8 @@ function signupView(){
   </section>`;
 }
 
-function signinView(q){
-  if (auth) return accountView();
+async function signinView(q){
+  if (auth) return await accountView();
   return `
   ${pageHead("Sign in", "Welcome back", "")}
   <section class="split">
@@ -1080,8 +1080,8 @@ function signinView(q){
   </section>`;
 }
 
-function forgotPasswordView(){
-  if (auth) return accountView();
+async function forgotPasswordView(){
+  if (auth) return await accountView();
   return `
   ${pageHead("Forgot password", "We'll email you a reset link", "Enter the email on your account and we'll send instructions to reset your password.")}
   <section class="split">
@@ -1112,11 +1112,24 @@ function resetPasswordView(){
   </section>`;
 }
 
-function accountView(){
-  if (!auth) return signinView(new URLSearchParams());
+async function accountView(){
+  if (!auth) return await signinView(new URLSearchParams());
   const p = auth.profile;
+  // Surfaces the outcome of an access request directly on the account page rather than relying on a
+  // notification the reader might dismiss or an email that might not arrive — it's just always there.
+  let myRequest = null;
+  try {
+    const mine = (await store.listRequests()).filter(r => (r.email || "").toLowerCase() === auth.user.email.toLowerCase());
+    myRequest = mine.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null;
+  } catch (_) { /* no request on file, or not permitted to see one -- just skip the banner */ }
+  const requestBanner = !myRequest ? "" : myRequest.status === "approved"
+    ? `<div class="ok mt-16"><p class="eyebrow bare">Access request approved</p><p>Your request for ${esc(ACCESS_LABEL[myRequest.plan] || myRequest.plan)} access was approved${myRequest.reviewed_at ? " on " + fmtDate(myRequest.reviewed_at) : ""}. Your account already reflects it below.</p></div>`
+    : myRequest.status === "new"
+    ? `<p class="small muted mt-16">Your access request is still under review.</p>`
+    : "";
   return `
   ${pageHead("Signed in", p.full_name || auth.user.email, `You're signed in as ${auth.user.email}.`)}
+  ${requestBanner}
   <section class="split">
     <div class="section-rail">
       <dl class="meta single-col">
@@ -1367,11 +1380,11 @@ async function render(){
       case "research": html = await researchView(); break;
       case "note": html = await noteView(r.arg); break;
       case "access": html = accessView(r.q); break;
-      case "signup": html = signupView(); break;
-      case "signin": html = signinView(r.q); break;
-      case "forgot-password": html = forgotPasswordView(); break;
+      case "signup": html = await signupView(); break;
+      case "signin": html = await signinView(r.q); break;
+      case "forgot-password": html = await forgotPasswordView(); break;
       case "reset-password": html = resetPasswordView(); break;
-      case "account": html = accountView(); break;
+      case "account": html = await accountView(); break;
       case "disclaimer": html = legalView("disclaimer"); break;
       case "copyright": html = legalView("copyright"); break;
       case "admin":
