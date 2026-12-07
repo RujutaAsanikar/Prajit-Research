@@ -542,14 +542,14 @@ function ensurePdfJs(){
    every other reader's copy, not an edge-tiling accident. */
 function drawWatermark(ctx, width, height, brandText){
   ctx.save();
-  const fontSize = Math.max(32, Math.round(width * 0.06));
+  const fontSize = Math.max(38, Math.round(width * 0.072));
   ctx.font = `400 ${fontSize}px 'IBM Plex Mono', monospace`;
   const textWidth = ctx.measureText(brandText).width;
   ctx.translate(width / 2, height / 2);
   ctx.rotate(-Math.PI / 6);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const stepX = textWidth + fontSize * 3, stepY = fontSize * 4.2;
+  const stepX = textWidth + fontSize * 1.9, stepY = fontSize * 2.6;
   const span = Math.sqrt(width * width + height * height); // covers every corner once rotated
   const reach = Math.ceil(span / Math.min(stepX, stepY)) + 1;
   for (let j = -reach; j <= reach; j++){
