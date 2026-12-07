@@ -699,13 +699,17 @@ class DemoStore {
 class LiveStore {
   constructor(client){ this.mode = "live"; this.sb = client; this.session = null; this.profileCache = null; this.listeners = []; }
   async init(){
-    const { data } = await this.sb.auth.getSession();
-    this.session = data.session || null;
+    // Registered before the getSession() await, not after: Supabase parses a recovery/magic-link token out
+    // of the URL during its own internal init, which that await can race past. A listener attached only
+    // after would miss the one-time PASSWORD_RECOVERY event this reset-password flow depends on, leaving
+    // "This link has expired" on a link the reader just clicked.
     this.sb.auth.onAuthStateChange((event, session) => {
       this.session = session || null; this.profileCache = null;
       if (event === "PASSWORD_RECOVERY"){ recoveryMode = true; location.hash = "#/reset-password"; }
       this.listeners.forEach(cb => cb());
     });
+    const { data } = await this.sb.auth.getSession();
+    this.session = data.session || null;
   }
   onAuth(cb){ this.listeners.push(cb); }
   get user(){ return this.session?.user || null; }
@@ -1414,6 +1418,13 @@ async function render(){
 const showMsg = (html, id = "formMsg") => { const m = document.getElementById(id); if (m){ m.hidden = false; m.innerHTML = html; if (window.Motion) Motion.fadeIn(m, 220); } };
 const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 const weakPassword = (pw, email) => pw.length < 12 || (!!email && pw.toLowerCase().includes(String(email).split("@")[0].toLowerCase()));
+// Translates the auth-email failures readers can actually hit (Supabase's own built-in sender is
+// dev-only and rate-limited) into something actionable instead of a raw API error string.
+const friendlyAuthError = err => {
+  const msg = String(err?.message || err || "");
+  if (/rate limit/i.test(msg)) return "We're sending a lot of emails right now and hit a limit. Please try again in a few minutes.";
+  return msg;
+};
 const DEMO_PASSWORD = "demo-pass-1234";
 const DEMO_PDF_ASSETS = new Set(["subscriber/gmm-pfaudler-transformation-thesis.pdf", "free/adc-opportunity-2026.pdf"]);
 const turnstileWidget = () => CFG.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(CFG.turnstileSiteKey)}"></div>` : "";
@@ -1489,7 +1500,7 @@ function wire(r){
       const res = await store.signUp(email, password, { first_name, last_name, firm: (f.get("firm") || "").trim() }, turnstileToken());
       if (res.needsConfirmation) showMsg(`<div class="ok"><p class="eyebrow bare">Check your email</p><p>We've sent a confirmation link to <b>${esc(email)}</b>. Open it to activate your account, then come back and sign in.</p></div>`);
       else { toast(store.mode === "demo" ? "Demo mode: account created" : "Account created"); auth = await store.getSession(); location.hash = "#/account"; }
-    } catch (err) { btn.disabled = false; showMsg(`<p class="err">${esc(err.message)}</p>`); }
+    } catch (err) { btn.disabled = false; showMsg(`<p class="err">${esc(friendlyAuthError(err))}</p>`); }
   });
 
   // sign in — password
@@ -1510,9 +1521,16 @@ function wire(r){
     const f = new FormData(ff), email = (f.get("email") || "").trim();
     if (!validEmail(email)) return showMsg(`<p class="err">Enter a valid email address.</p>`);
     const btn = document.getElementById("forgotSubmit"); btn.disabled = true;
-    try { await store.requestPasswordReset(email, turnstileToken()); }
-    catch (_) { /* never reveal whether the account exists */ }
-    finally { showMsg(`<div class="ok"><p class="eyebrow bare">Check your email</p><p>If an account exists for <b>${esc(email)}</b>, we've sent instructions to reset your password.${store.mode === "demo" ? " (Demo mode: password reset isn't available here — this works on the live site.)" : ""}</p></div>`); }
+    try {
+      await store.requestPasswordReset(email, turnstileToken());
+      showMsg(`<div class="ok"><p class="eyebrow bare">Check your email</p><p>If an account exists for <b>${esc(email)}</b>, we've sent instructions to reset your password.${store.mode === "demo" ? " (Demo mode: password reset isn't available here — this works on the live site.)" : ""}</p></div>`);
+    } catch (err) {
+      // Supabase already declines to reveal whether the address is registered (it returns success either
+      // way for that case) -- an error here is a real, actionable failure (rate limit, no SMTP configured,
+      // network), not an account-enumeration risk, so it's worth showing rather than hiding.
+      btn.disabled = false;
+      showMsg(`<p class="err">Could not send the reset email: ${esc(friendlyAuthError(err))}</p>`);
+    }
   });
 
   // reset password (only reachable via a real recovery link on the live site)
